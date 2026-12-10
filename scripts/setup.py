@@ -24,7 +24,8 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_REDIRECT_URIS = (
     "http://127.0.0.1:*/callback,http://127.0.0.1:*/callback/*,"
-    "http://localhost:*/callback,https://chatgpt.com/connector_platform_oauth_redirect"
+    "http://localhost:*/callback,https://chatgpt.com/connector_platform_oauth_redirect,"
+    "https://claude.ai/api/mcp/auth_callback,https://claude.com/api/mcp/auth_callback"
 )
 
 
@@ -555,7 +556,7 @@ def main(argv: list[str] | None = None) -> int:
                 ).strip(),
                 "mailboxes": input("Mailboxes [INBOX]: ").strip() or "INBOX",
                 "redirect_uris": input(
-                    "Allowed client callback URLs, comma-separated [local Codex + ChatGPT web]: "
+                    "Allowed client callback URLs, comma-separated [local Codex + ChatGPT web + Claude]:"
                 ).strip()
                 or DEFAULT_REDIRECT_URIS,
             }

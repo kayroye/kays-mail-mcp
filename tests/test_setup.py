@@ -22,6 +22,13 @@ setup = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(setup)
 
 
+def test_default_redirects_allow_claude_hosted_connectors() -> None:
+    """Catch claude.ai custom connectors failing DCR with invalid_redirect_uri on fresh setups."""
+    defaults = setup.DEFAULT_REDIRECT_URIS.split(",")
+    assert "https://claude.ai/api/mcp/auth_callback" in defaults
+    assert "https://claude.com/api/mcp/auth_callback" in defaults
+
+
 @pytest.mark.skipif(shutil.which("docker") is None, reason="Docker Compose is required")
 def test_regenerated_compose_retains_readonly_security_mount(tmp_path: Path) -> None:
     """Catch management commands silently dropping trust mounts after base regeneration."""
