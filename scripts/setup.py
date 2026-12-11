@@ -556,7 +556,8 @@ def main(argv: list[str] | None = None) -> int:
                 ).strip(),
                 "mailboxes": input("Mailboxes [INBOX]: ").strip() or "INBOX",
                 "redirect_uris": input(
-                    "Allowed client callback URLs, comma-separated [local Codex + ChatGPT web + Claude]:"
+                    "Allowed client callback URLs, comma-separated "
+                    "[local Codex + ChatGPT web + Claude]:"
                 ).strip()
                 or DEFAULT_REDIRECT_URIS,
             }
