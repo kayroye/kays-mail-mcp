@@ -86,8 +86,11 @@ route through the gateway. A TLS-terminating proxy can read proxied traffic.
 Add `https://your-mail-host/mcp` as a remote HTTP MCP server and authenticate in
 the browser with your setup email/password. Do not use your iCloud password here.
 
-Default callback rules permit local Codex loopback callbacks and ChatGPT web’s
-stable callback, `https://chatgpt.com/connector_platform_oauth_redirect`. Other
+Default callback rules permit local Codex loopback callbacks, ChatGPT web’s
+stable callback, `https://chatgpt.com/connector_platform_oauth_redirect`, and
+Claude custom connectors’ callbacks, `https://claude.ai/api/mcp/auth_callback`
+and `https://claude.com/api/mcp/auth_callback`. Older installs created before
+these defaults need the Claude URLs appended to their allowlist. Other
 callbacks need their documented exact URL added to `MCP_ALLOWED_REDIRECT_URIS` in your
 private `mail.env`, separated by commas. Restart the reader after changes. Do not
 allow arbitrary callback origins or take callback URLs from untrusted pages.
