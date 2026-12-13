@@ -16,10 +16,18 @@ from .limits import LimitExceededError, enforce_byte_limit
 
 ALLOWED_ATTACHMENT_TYPES = frozenset(
     {
+        "application/json",
         "application/pdf",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "image/gif",
         "image/jpeg",
         "image/png",
+        "image/webp",
+        "text/calendar",
         "text/csv",
+        "text/markdown",
         "text/plain",
     }
 )

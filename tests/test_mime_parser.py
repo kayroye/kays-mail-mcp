@@ -103,3 +103,53 @@ def test_pathological_physical_lines_are_rejected_before_parser_allocation(raw: 
     """check many short lines and one oversized line are rejected at parse entry"""
     with pytest.raises(MimeParseError, match="line limit"):
         parse_message(raw, max_body_bytes=1024)
+
+
+@pytest.mark.parametrize(
+    "content_type",
+    [
+        "application/json",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "image/gif",
+        "image/webp",
+        "text/calendar",
+        "text/markdown",
+    ],
+)
+def test_attachment_content_allows_common_document_types(content_type: str) -> None:
+    """return exact bytes for everyday document, image, and text attachments"""
+    attachment, content = attachment_content(
+        _message_with_attachment(content_type), attachment_index=0, max_attachment_bytes=1024
+    )
+
+    assert (attachment.content_type, content) == (content_type, b"file bytes")
+
+
+@pytest.mark.parametrize(
+    "content_type",
+    [
+        "application/vnd.ms-excel.sheet.macroEnabled.12",
+        "application/vnd.ms-powerpoint.presentation.macroEnabled.12",
+        "application/vnd.ms-word.document.macroEnabled.12",
+        "application/zip",
+        "image/svg+xml",
+        "text/html",
+    ],
+)
+def test_attachment_content_rejects_active_or_opaque_types(content_type: str) -> None:
+    """keep macro-enabled, scriptable, and archive attachments outside the allowlist"""
+    with pytest.raises(MimeParseError, match="not allowed"):
+        attachment_content(
+            _message_with_attachment(content_type), attachment_index=0, max_attachment_bytes=1024
+        )
+
+
+def _message_with_attachment(content_type: str) -> bytes:
+    """build a message with one attachment declared as the given type"""
+    maintype, subtype = content_type.split("/", 1)
+    message = EmailMessage()
+    message.set_content("body")
+    message.add_attachment(b"file bytes", maintype=maintype, subtype=subtype, filename="file")
+    return message.as_bytes()
