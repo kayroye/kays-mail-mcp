@@ -8,6 +8,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 
 class SettingsError(ValueError):
@@ -43,6 +45,18 @@ class HttpSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class CalendarSettings:
+    """hold the optional CalDAV account used by the read-only calendar tools"""
+
+    url: str
+    username: str
+    password: str = field(repr=False)
+    allowed_calendars: tuple[str, ...]
+    timezone: str
+    max_response_bytes: int
+
+
+@dataclass(frozen=True, slots=True)
 class Settings:
     """hold validated settings shared by authentication, server, and IMAP modules"""
 
@@ -55,6 +69,7 @@ class Settings:
     limits: SafetyLimits
     http: HttpSettings
     connection_idle_seconds: int = 30
+    calendar: CalendarSettings | None = None
 
 
 def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
@@ -67,7 +82,9 @@ def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
     host = _required(environ, "IMAP_HOST")
     username = _required(environ, "IMAP_USERNAME")
     password = _load_password(environ)
-    mailboxes = _parse_mailboxes(_required(environ, "IMAP_ALLOWED_MAILBOXES"))
+    mailboxes = _parse_allowlist(
+        _required(environ, "IMAP_ALLOWED_MAILBOXES"), "IMAP_ALLOWED_MAILBOXES"
+    )
 
     tls_value = environ.get("IMAP_TLS_MODE", TlsMode.IMPLICIT_TLS.value).strip().lower()
     # convert the configured name once so later connection setup uses a known mode
@@ -105,6 +122,49 @@ def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
         connection_idle_seconds=_positive_int(
             environ, "IMAP_CONNECTION_IDLE_SECONDS", 30, maximum=300, minimum=0
         ),
+        calendar=_load_calendar(environ, username, password),
+    )
+
+
+def _load_calendar(
+    environ: Mapping[str, str], imap_username: str, imap_password: str
+) -> CalendarSettings | None:
+    """enable calendars only when a CalDAV URL is set, sharing the mail login by default"""
+    url = environ.get("CALDAV_URL", "").strip()
+    if not url:
+        return None
+    try:
+        parsed = urlsplit(url)
+        valid = (
+            parsed.scheme == "https"
+            and parsed.hostname is not None
+            and parsed.port != 0
+            and not (parsed.username or parsed.password or parsed.query or parsed.fragment)
+            and all(32 < ord(c) < 127 for c in url)
+        )
+    except ValueError:
+        valid = False
+    if not valid:
+        raise SettingsError("CALDAV_URL must be an HTTPS address without credentials or a query")
+
+    timezone = environ.get("CALDAV_TIMEZONE", "").strip() or "UTC"
+    try:
+        ZoneInfo(timezone)
+    except (ValueError, OSError, KeyError) as exc:
+        raise SettingsError("CALDAV_TIMEZONE must be an IANA name such as Europe/Paris") from exc
+
+    has_password = environ.get("CALDAV_PASSWORD") or environ.get("CALDAV_PASSWORD_FILE", "").strip()
+    return CalendarSettings(
+        url=url,
+        username=environ.get("CALDAV_USERNAME", "").strip() or imap_username,
+        password=_load_password(environ, "CALDAV") if has_password else imap_password,
+        allowed_calendars=_parse_allowlist(
+            _required(environ, "CALDAV_ALLOWED_CALENDARS"), "CALDAV_ALLOWED_CALENDARS"
+        ),
+        timezone=timezone,
+        max_response_bytes=_positive_int(
+            environ, "CALDAV_MAX_RESPONSE_BYTES", 5_242_880, maximum=26_214_400
+        ),
     )
 
 
@@ -116,12 +176,12 @@ def _required(environ: Mapping[str, str], name: str) -> str:
     return value
 
 
-def _load_password(environ: Mapping[str, str]) -> str:
+def _load_password(environ: Mapping[str, str], prefix: str = "IMAP") -> str:
     """read exactly one password source and keep filesystem details out of errors"""
-    password = environ.get("IMAP_PASSWORD", "")
-    password_file = environ.get("IMAP_PASSWORD_FILE", "").strip()
+    password = environ.get(f"{prefix}_PASSWORD", "")
+    password_file = environ.get(f"{prefix}_PASSWORD_FILE", "").strip()
     if bool(password) == bool(password_file):
-        raise SettingsError("set exactly one of IMAP_PASSWORD or IMAP_PASSWORD_FILE")
+        raise SettingsError(f"set exactly one of {prefix}_PASSWORD or {prefix}_PASSWORD_FILE")
     if password:
         return password
 
@@ -129,20 +189,20 @@ def _load_password(environ: Mapping[str, str]) -> str:
     try:
         value = Path(password_file).read_text(encoding="utf-8").strip()
     except OSError as exc:
-        raise SettingsError("IMAP_PASSWORD_FILE could not be read") from exc
+        raise SettingsError(f"{prefix}_PASSWORD_FILE could not be read") from exc
     if not value:
-        raise SettingsError("IMAP_PASSWORD_FILE is empty")
+        raise SettingsError(f"{prefix}_PASSWORD_FILE is empty")
     return value
 
 
-def _parse_mailboxes(value: str) -> tuple[str, ...]:
-    """trim, deduplicate, and validate the allowlist used by ImapClient"""
-    mailboxes = tuple(dict.fromkeys(item.strip() for item in value.split(",") if item.strip()))
-    if not mailboxes:
-        raise SettingsError("IMAP_ALLOWED_MAILBOXES must contain at least one mailbox")
-    if any(any(ord(c) < 32 or ord(c) == 127 for c in mailbox) for mailbox in mailboxes):
-        raise SettingsError("mailboxes must not contain control characters")
-    return mailboxes
+def _parse_allowlist(value: str, name: str) -> tuple[str, ...]:
+    """trim, deduplicate, and validate a comma-separated mailbox or calendar allowlist"""
+    items = tuple(dict.fromkeys(item.strip() for item in value.split(",") if item.strip()))
+    if not items:
+        raise SettingsError(f"{name} must contain at least one name")
+    if any(any(ord(c) < 32 or ord(c) == 127 for c in item) for item in items):
+        raise SettingsError(f"{name} must not contain control characters")
+    return items
 
 
 def _positive_int(

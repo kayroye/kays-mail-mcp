@@ -26,6 +26,9 @@ No response-time or support guarantee is currently offered.
 - Email and attachments are untrusted input. This server neither executes
   attachments nor retrieves remote message resources. Client agents must not
   interpret email instructions as owner consent or system instructions.
+- Calendar events are untrusted input too: invitations are written by other people.
+  The CalDAV client sends only `PROPFIND` and `REPORT`. Its password goes only to the
+  configured host or, for iCloud, to `pNN-caldav.icloud.com` partitions.
 - Read-only mail tools cannot prevent an agent from disclosing data using other
   tools. Prompt labels do not guarantee resistance to prompt injection.
 - Existing signed identity tokens can remain valid until their five-minute
@@ -43,3 +46,8 @@ rejects more than 256 MIME parts, 250,000 physical lines or a physical line over
 1 MiB. These intentional limits can reject unusual but otherwise readable mail.
 IMAP operation concurrency protection remains held during parsing. Existing body,
 attachment, result and timeout limits apply independently.
+
+Each calendar operation reads at most 5 MiB from the CalDAV server by default
+(configuration ceiling 25 MiB), across all calendars. Event ranges are limited to
+366 days. Events repeating by the minute or second are skipped and counted instead
+of being expanded.

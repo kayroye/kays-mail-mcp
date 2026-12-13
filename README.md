@@ -1,10 +1,10 @@
 # kays-mail-mcp
 
-Read-only email access for your agents, hosted on your own server.
+Read-only email and calendar access for your agents, hosted on your own server.
 
 Search mail, read messages and retrieve attachments through a standard HTTP MCP
 endpoint. Works with IMAP providers, including iCloud Mail and custom domains
-hosted by iCloud. Thunderbird is not required.
+hosted by iCloud. Calendars are optional and use CalDAV. Thunderbird is not required.
 
 **Status: early pre-release.** Synthetic tests cover mail handling, setup and a
 real Keycloak/OAuth container flow. Real-mailbox and hosted-client connections
@@ -106,6 +106,9 @@ an update that requires identity, database, or deployment template changes, foll
 | `search_messages` | Search a folder with bounded results |
 | `get_message` | Preview plain text (4,000 characters by default) and list attachments |
 | `get_attachment` | Retrieve a selected attachment |
+| `list_calendars` | List allowed calendars (when enabled) |
+| `list_events` | List events in a date range, with recurring events expanded (when enabled) |
+| `get_event` | Read one event's notes and attendees (when enabled) |
 | `health_check` | Return service status without accessing mail |
 
 Message retrieval uses mailbox, UID and UIDVALIDITY. Search returns the identity
@@ -150,13 +153,34 @@ oversized messages still fail rather than bypassing those limits. Fetch an
 attachment only when needed: `get_attachment` returns potentially large base64
 content, using the attachment's `index` and the message's mailbox identity.
 
+### Read calendars
+
+Calendar tools appear only after you [enable calendars](docs/operations.md#enable-calendars).
+`list_events` covers the next seven days across every allowed calendar by default:
+
+```text
+list_events({"start_date":"2026-03-02","end_date":"2026-03-09","query":"dentist"})
+```
+
+`start_date` is included and `end_date` is not; a range can span up to 366 days.
+Optional `calendar_id`, `query` and `timezone` narrow or reformat results. If
+`next_offset` is not null, repeat the call with that `offset`. All-day events have
+plain dates. A start without a UTC offset means the event has no fixed time zone.
+`skipped_events` counts events that could not be read, or that repeat more than
+once an hour, so a nonzero value means the list may be incomplete.
+
+To read notes and attendees, pass `calendar_id`, `event_id` and `start` from the
+list to `get_event`. Reminders and subscribed calendars are not included.
+
 See [next steps](docs/next-steps.md) for the usability and performance backlog.
 
 ## Security and data
 
 - The tool surface has no sending, deletion, moving or flag-changing operations.
 - Mailboxes are selected read-only; body fetches use `BODY.PEEK`.
-- IMAP uses certificate-verified TLS and a server-controlled folder allowlist.
+- Calendar access can only discover calendars and read events. It has no create,
+  change, delete or reply operation.
+- IMAP and CalDAV use certificate-verified TLS and server-controlled allowlists.
 - Keycloak handles email/password login; FastMCP handles the OAuth bridge.
 - Only the configured immutable owner identity can access mail.
 - Mail and OAuth state remain on your server. Messages requested by an agent are

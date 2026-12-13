@@ -49,6 +49,41 @@ debug logs when connected to real mail. The gateway uses conservative global
 request budgets for this single-owner service. Unauthenticated traffic can
 temporarily rate-limit the owner; these controls do not guarantee DoS resistance.
 
+## Enable calendars
+
+New installations can enable calendars during `./setup.sh`. For an existing
+installation, upgrade the reader first, then add these lines to the private
+`mail.env`:
+
+```text
+CALDAV_URL='https://caldav.icloud.com'
+CALDAV_USERNAME='your-apple-account@example.com'
+CALDAV_ALLOWED_CALENDARS='*'
+CALDAV_TIMEZONE='America/New_York'
+```
+
+- `CALDAV_USERNAME` defaults to `IMAP_USERNAME`. iCloud calendars need the email you
+  use to sign in to your Apple Account, which can differ from your mail address.
+- `CALDAV_ALLOWED_CALENDARS` takes comma-separated calendar names, or `*` for all.
+  It is required so that access is always an explicit choice.
+- `CALDAV_TIMEZONE` sets day boundaries and displayed times. It defaults to `UTC`.
+- The mail app-specific password is reused. For a different provider, set
+  `CALDAV_PASSWORD` in the owner-only `mail.env`.
+- `CALDAV_MAX_RESPONSE_BYTES` raises the 5 MiB limit for very large calendars.
+
+Recreate the reader to load the settings; `restart mail` is not enough:
+
+```bash
+config_dir="$HOME/.config/kays-mail-mcp"
+docker compose --env-file "$config_dir/compose.env" -f "$config_dir/compose.yaml" up -d --no-deps --wait mail
+docker compose --env-file "$config_dir/compose.env" -f "$config_dir/compose.yaml" exec -T gateway nginx -s reload
+./setup.sh --doctor
+```
+
+Include `-f "$config_dir/compose.security.yaml"` if you use that file. `--doctor`
+checks calendar access when it is enabled. Refresh tool discovery in your client to
+see the new tools. Remove the `CALDAV_` lines and recreate the reader to disable them.
+
 ## Backup and restore
 
 Back up the entire private directory plus a consistent PostgreSQL dump, using

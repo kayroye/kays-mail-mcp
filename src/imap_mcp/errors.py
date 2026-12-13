@@ -27,3 +27,19 @@ class MailboxNotFoundError(ImapMcpError):
 
 class MessageNotFoundError(ImapMcpError):
     """report a missing message UID in the selected mailbox"""
+
+
+class CalendarConnectionError(ImapMcpError):
+    """report an unavailable, unverified, or unexpected CalDAV response"""
+
+
+class CalendarAuthenticationError(ImapMcpError):
+    """report rejected CalDAV credentials"""
+
+
+class CalendarNotAllowedError(ImapMcpError):
+    """report a calendar that is missing or outside the configured allowlist"""
+
+
+class EventNotFoundError(ImapMcpError):
+    """report an event or occurrence that no longer exists in its calendar"""

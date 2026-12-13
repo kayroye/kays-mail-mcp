@@ -29,6 +29,7 @@ from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener, urlopen
+from zoneinfo import available_timezones
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_REDIRECT_URIS = (
@@ -135,6 +136,21 @@ def prepare(config: Path, answers: dict[str, str], imap_password: str, login_pas
         raise ValueError("IMAP host must be a hostname")
     if not re.fullmatch(r"[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+", data["login_email"]):
         raise ValueError("Login email must be a valid email address")
+    if "caldav_url" in data:
+        calendar_url = urlsplit(data["caldav_url"])
+        if (
+            calendar_url.scheme != "https"
+            or not calendar_url.hostname
+            or calendar_url.username
+            or calendar_url.password
+            or calendar_url.query
+            or calendar_url.fragment
+        ):
+            raise ValueError("Calendar server must be an HTTPS address without credentials")
+        # minimal hosts may have no zone database; the reader still validates at startup
+        zones = available_timezones()
+        if zones and data["calendar_timezone"] not in zones:
+            raise ValueError("Calendar time zone must be an IANA name such as Europe/Paris")
     for uri in data["redirect_uris"].split(","):
         parsed = urlsplit(uri.strip())
         if (
@@ -259,6 +275,16 @@ def prepare(config: Path, answers: dict[str, str], imap_password: str, login_pas
                 "OIDC_CLIENT_ID": "mail-mcp",
                 "MCP_OWNER_SUBJECT": subject,
                 "MCP_ALLOWED_REDIRECT_URIS": data["redirect_uris"],
+                **(
+                    {
+                        "CALDAV_URL": data["caldav_url"],
+                        "CALDAV_USERNAME": data["caldav_username"],
+                        "CALDAV_ALLOWED_CALENDARS": data["calendars"],
+                        "CALDAV_TIMEZONE": data["calendar_timezone"],
+                    }
+                    if "caldav_url" in data
+                    else {}
+                ),
             }
         ),
     )
@@ -817,6 +843,26 @@ def doctor(config: Path) -> bool:
         "Check the IMAP host, app-specific password, allowed folders "
         "and outbound TLS connectivity.",
     )
+    # calendars are optional; inspect only the setting's presence, never print private values
+    if re.search(r"(?m)^[ \t]*CALDAV_URL=['\"]?[^'\"\s]", (config / "mail.env").read_text()):
+        probe = (
+            "from imap_mcp.config import load_settings\n"
+            "from imap_mcp.caldav_client import CalDavClient\n"
+            "with CalDavClient(load_settings()) as client:\n"
+            "    if not client.list_calendars():\n"
+            "        raise SystemExit(1)\n"
+        )
+        try:
+            _capture(_compose_arguments(config, ["exec", "-T", "mail", "python", "-c", probe]))
+            calendar_ok = True
+        except (ValueError, OSError, subprocess.TimeoutExpired):
+            calendar_ok = False
+        report(
+            "Calendar access",
+            calendar_ok,
+            "Check the CALDAV_ settings in mail.env, then recreate the reader. iCloud needs the "
+            "Apple Account email as CALDAV_USERNAME.",
+        )
     print("Client OAuth login and search/read still need a check from your connected client.")
     return passed
 
@@ -912,6 +958,20 @@ def main(argv: list[str] | None = None) -> int:
                 ).strip()
                 or DEFAULT_REDIRECT_URIS,
             }
+            calendar_url = input("CalDAV URL for calendars (iCloud: https://caldav.icloud.com) "
+                                 "[skip]: ").strip()
+            if calendar_url:
+                print("Calendars sign in with the same app-specific password as mail.")
+                data["caldav_url"] = calendar_url
+                data["caldav_username"] = (
+                    input("Calendar username (Apple Account email for iCloud) "
+                          "[same as IMAP]: ").strip()
+                    or data["imap_username"]
+                )
+                data["calendars"] = input("Calendar names, or * for all [*]: ").strip() or "*"
+                data["calendar_timezone"] = (
+                    input("Your time zone, e.g. America/New_York [UTC]: ").strip() or "UTC"
+                )
             password = getpass.getpass("Mail app-specific password: ")
             login_password = getpass.getpass("New MCP login password (12+ characters): ")
             if login_password != getpass.getpass("Confirm MCP login password: "):

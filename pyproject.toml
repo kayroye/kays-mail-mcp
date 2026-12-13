@@ -12,6 +12,8 @@ requires-python = ">=3.11"
 license = { text = "MIT" }
 dependencies = [
     "fastmcp-slim[server]==4.1.0",
+    "icalendar==7.3.3",
+    "recurring-ical-events==3.10.3",
 ]
 
 [project.scripts]

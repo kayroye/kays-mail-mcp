@@ -119,6 +119,44 @@ def test_invalid_input_does_not_write_configuration(tmp_path: Path, field: str, 
     assert not (tmp_path / "private/settings.json").exists()
 
 
+def calendar_answers() -> dict[str, str]:
+    """return the additional answers collected when calendars are enabled"""
+    return {
+        "caldav_url": "https://caldav.icloud.com",
+        "caldav_username": "owner@example.test",
+        "calendars": "*",
+        "calendar_timezone": "America/New_York",
+    }
+
+
+def test_calendar_answers_are_optional_and_reach_the_reader(tmp_path: Path) -> None:
+    """check mail-only setup stays unchanged and calendar settings are written together"""
+    setup.prepare(tmp_path / "mail", answers(), "mail-secret", "owner-login-secret")
+    assert "CALDAV_" not in (tmp_path / "mail/mail.env").read_text()
+    both = answers() | calendar_answers()
+    setup.prepare(tmp_path / "both", both, "mail-secret", "owner-login-secret")
+    written = (tmp_path / "both/mail.env").read_text()
+    assert "CALDAV_URL='https://caldav.icloud.com'\n" in written
+    assert "CALDAV_USERNAME='owner@example.test'\n" in written
+    assert "CALDAV_ALLOWED_CALENDARS='*'\n" in written
+    assert "CALDAV_TIMEZONE='America/New_York'\n" in written
+    assert "mail-secret" not in written
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [("caldav_url", "http://caldav.icloud.com"), ("calendar_timezone", "Not/AZone")],
+)
+def test_invalid_calendar_answers_leave_no_private_state(
+    tmp_path: Path, field: str, value: str
+) -> None:
+    """check mistakes are caught during setup instead of stopping the reader later"""
+    with pytest.raises(ValueError, match="Calendar"):
+        data = answers() | calendar_answers() | {field: value}
+        setup.prepare(tmp_path / "private", data, "secret", "long-login-password")
+    assert not (tmp_path / "private").exists()
+
+
 def test_setup_refuses_symlink_destination(tmp_path: Path) -> None:
     """check setup does not follow a linked configuration directory"""
     target = tmp_path / "target"
